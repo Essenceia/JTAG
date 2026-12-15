@@ -60,35 +60,3 @@ assign scan_o = scan_next[W-1];
 
 endmodule 
 
-module bsc_inner(
-	input wire  tck,
-
-	input wire  data_i, 
-	output wire data_o,
-
-	input wire  scan_i, 
-	output wire scan_o,
-	
-	input wire  shift_i,   // Shift DR
-	input wire  capture_i, // Capture DR
-	input wire  update_i,  // Update DR
-	input wire  mode_i
-);
-wire ff_1_next, ff_2_next;
-reg  ff_1_q, ff_2_q;
-
-assign ff_1_next = shift_i ? scan_i: data_i;
-assign ff_2_next = ff_1_q;
-
-always @(posedge tck)
-	if (capture_i) ff_1_q <= ff_1_next;
-
-always @(posedge tck)
-	if (update_i) ff_2_q <= ff_2_next;
-
-assign scan_o = ff_1_q; 
-assign data_o = mode_i ? ff_2_q : data_i; 
- 
-endmodule
-
-
