@@ -75,11 +75,6 @@ localparam IR_UPDATE  = 15;
 (* MARK_DEBUG = "true" *) reg [3:0] fsm_q;
 (* MARK_DEBUG = "true" *) reg  jtag_enabled_q;
 
-(* MARK_DEBUG = "true" *) wire debug_trst, debug_tck, debug_tms; 
-assign debug_trst = trst_i; 
-assign debug_tck = tck_i; 
-assign debug_tms = tms_i; 
-
 (* MARK_DEBUG = "true" *) wire fsm_rst;
 assign fsm_rst = trst_i | ~jtag_enabled_q; 
 
