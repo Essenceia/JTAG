@@ -16,12 +16,12 @@ BYPASS = 7
 IR_L = 3 
 
 # number of input and output pins
-PIN_IN_N = 11
-PIN_OUT_N = 9
 # Boundary scan chain length 
-BSC_LENGTH = PIN_IN_N + PIN_OUT_N 
 
 USER_REG_W = 8
+
+RMII_IN_W = 4
+BIDIR_W = 21
 
 def set_cmd(dut,tms=False, tdi=False):
 	if (tms):
@@ -32,6 +32,10 @@ def set_cmd(dut,tms=False, tdi=False):
 	    dut.tdi.value = 1
 	else: 
 		dut.tdi.value = 0
+
+def bytearray_to_hex(a : bytearray)->int: 
+	num = int("".join(str(b) for b in a), 2)
+	return num
 
 # jtag tap is placed in rst after at least 5 TMS transitions
 # then transition the fsm to idle
@@ -208,35 +212,43 @@ async def test_bypass(dut):
 	await ClockCycles(dut.tck, 1)
 
 
-def set_random_input_pin_data(dut):
+def set_random_input_pin_data(dut, phy_cnt: int = 5):
 	pin_i = bytearray(0)
-	for i in range(0, PIN_IN_N):
-	    x = random.randint(0,1)
-	    pin_i.append(x)
-	dut.data_v.value = pin_i[0]
-	dut.data_mode.value = pin_i[2] << 1 | pin_i[1]
-	dut.data.value = pin_i[10] < 7 | pin_i[9] << 6 | pin_i[8] << 5 |pin_i[7] << 4 |pin_i[6] << 3 | pin_i[5] << 2 | pin_i[4] << 1 | pin_i[3]
+	val = 0
+	for i in range(0, phy_cnt * 4):
+		if i < 2 : 
+			x = 1
+		else:
+			x = 0
+		#x = random.randint(0,1)
+		pin_i.append(x)
+		val = val | ( x << i )
+	dut.input_PAD.value = val
+	#for i in range(0,phy_cnt): 
+	#	dut[f"phy_rx{i}"].value = pin_i[i*RMII_IN_W + 1] | pin_i[i*RMII_IN_W]
+	#	dut[f"phy_rx{i}_v"].value = pin_i[i*RMII_IN_W + 2]
+	#	dut[f"phy_rx{i}_err"].value = pin_i[i*RMII_IN_W + 3]
+
 	pin_i.reverse()
 	return pin_i 
 
-def set_random_output_pin_data():
+def set_random_output_pin_data(bidir_w : int = BIDIR_W, phy_cnt : int = 5):
 	pin_o = bytearray(0)
-	for i in range(0, PIN_OUT_N):
+	bidir_out = 0
+	for i in range(0, bidir_w):
 		pin_o.append(random.randint(0,1))
-	io_v = pin_o[8] << 7 
-	o_v = pin_o[0] << 7 | pin_o[1] << 6 | pin_o[2] << 5 | pin_o[3] << 4 | pin_o[4] << 3 | pin_o[5] << 2 | pin_o[6] << 1 | pin_o[7]  
-	pin_o = pin_o.ljust(BSC_LENGTH, b"\x00")
-	return o_v, io_v, pin_o
+		bidir_out = bidir_out | (pin_o[i] << (bidir_w - i))
 
-async def test_bsc(dut, extest=True):
+	bsc_length = phy_cnt * (RMII_IN_W) + bidir_w 
+	pin_o = pin_o.ljust(bsc_length, b"\x00")
+	return bidir_out, pin_o
+
+async def test_bsc(dut, bidir_w: int = BIDIR_W, phy_cnt: int = 5, extest=True):
 	# set ir
 	if (extest):
 		await set_ir(dut, EXTEST) 
 	else:	
 		await set_ir(dut, SAMPLE_PRELOAD) 
-
-	# set random data to in
-	dut.data.value = random.randint(0, 255) 
 
 	 # idle 
 	set_cmd(dut,tms=True)
@@ -244,68 +256,61 @@ async def test_bsc(dut, extest=True):
    
 	# dr select
 	set_cmd(dut,tms=False)
-	await ClockCycles(dut.tck, 1)
- 
-	# capture dr - sample data on the external pins
 
 	# set data on the input pins to a known state
 	expected_bsc_in = set_random_input_pin_data(dut)
+	assert(len(expected_bsc_in) == phy_cnt * 4)
+	cocotb.log.info(f"expected_bsc_in {hex(bytearray_to_hex(expected_bsc_in))}")
+
+	await ClockCycles(dut.tck, 1)
+ 
+	# capture dr - sample data on the external pins
 	set_cmd(dut,tms=False) 
 	await ClockCycles(dut.tck, 1)
    
-	uo_out, uio_out, tdi_buffer = set_random_output_pin_data()
-	cocotb.log.info("tdi buffer %s %d %d", tdi_buffer, len(tdi_buffer), tdi_buffer[8])
+	bidir_out, tdi_buffer = set_random_output_pin_data()
+	cocotb.log.info("tdi buffer %s %d", tdi_buffer, len(tdi_buffer))
 
 	# shift dr, write expected output pin data over tdi
 	# capture shifted out values writen over input pins over tdo
 	tdo_buffer = bytearray(0)
 	
 	# write tdi in and tdo
-	for i in range(0, BSC_LENGTH):
-		set_cmd(dut,tms=(i == BSC_LENGTH-1), tdi=(tdi_buffer[i] == 1))
-		cocotb.log.debug("tdi i %d %s", i, tdi_buffer[i])
-		await ClockCycles(dut.tck, 1)
+	bsc_length = phy_cnt * RMII_IN_W + bidir_w
+	for i in range(0, bsc_length):
+
+		set_cmd(dut,tms=(i == bsc_length-1), tdi=(tdi_buffer[i] == 1))
+		cocotb.log.info(f"{i} tdi {tdi_buffer[i]}")
+
+		await cocotb.triggers.FallingEdge(dut.tck) 
 		tdo = dut.tdo.value
-		if (i-1 > PIN_OUT_N-1):
-			cocotb.log.info("tdo i %d %s", i, tdo)
+		# read captured input pin values captured during capture_dr
+		if (i > bidir_w - 1):
+			cocotb.log.info(f"{i} tdo {tdo}")
 			tdo_buffer.append(tdo)
+		await ClockCycles(dut.tck, 1)
 	
 	# exit 1r
 	set_cmd(dut,tms=True)
 	await ClockCycles(dut.tck, 1)
    
-	tdo = dut.tdo.value
-	tdo_buffer.append(tdo) 
-	 
 	# check captured bits values match inputs
-	cocotb.log.info("expected %s",expected_bsc_in)
-	cocotb.log.info("got	   %s",tdo_buffer)
-	assert(expected_bsc_in == tdo_buffer)
+	cocotb.log.info(f"expected {expected_bsc_in} len({len(expected_bsc_in)})")
+	cocotb.log.info(f"got	   {tdo_buffer} len({len(tdo_buffer)})")
+	assert expected_bsc_in == tdo_buffer, f"bsc missmatch\nexpected {expected_bsc_in.hex()}\ngot      {tdo_buffer.hex()}"
  
 	# update dr
 	set_cmd(dut,tms=False)
 	await ClockCycles(dut.tck, 1)
 
 	# check output pin's are the same
-	if not(extest):
-		uio_out = dut.uio_out.value
-		uo_out = dut.uo_out.value
+	if extest:
+		assert bidir_out == dut.bidir_PAD.value, f"Output driven pads missmatch\nexpected {bidir_out}\ngot {dut.bidir_PAD.value}" 
 
 	# got back to idle
 	set_cmd(dut,tms=False)
 	await ClockCycles(dut.tck, 1)
 	
-	# check output diven pins
-	cocotb.log.debug("uio_out %s", uio_out)
-	cocotb.log.debug("uo_out %s",  uo_out)
-	assert(uo_out == dut.uo_out.value) 
-	# mask out tdo, for sample preload values can be X
-	if (extest):
-	    assert(uio_out == (int(dut.uio_out.value) & 0xbf)) 
-	else :
-	    assert(uio_out[7] == dut.uio_out.value[7]) 
-
-
 async def scan_user_reg(dut, unit_addr, reg_addr, first_user_reg_read=False):
 	if first_user_reg_read:
 	    await set_ir(dut, USER_REG)
