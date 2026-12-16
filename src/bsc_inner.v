@@ -34,7 +34,7 @@ assign ff_2_next = ff_1_q;
 always @(posedge tck)
 	if (capture_i) ff_1_q <= ff_1_next;
 
-always @(posedge tck)
+always @(negedge tck)
 	if (update_i) ff_2_q <= ff_2_next;
 
 assign scan_o = ff_1_q; 
