@@ -21,6 +21,7 @@ module jtag #(
 	input wire  tdi_i,
 	input wire  trst_i, // optional, adding to guaranty FSM is in reset to help reduce power 
 	output wire tdo_o,
+	output wire tdo_en_o,
 
 	// Boundary Scan Chain
 	output wire bsc_shift_o,
@@ -189,9 +190,15 @@ assign dr_tdo = (ir == IDCODE) ? idcode_q[0] :
 				bypass_q; 
 
 reg tdo_q;
-always @(posedge tck_i) begin
+reg tdo_en_q; 
+always @(negedge tck_i) 
 	tdo_q <= (fsm_q == IR_SHIFT)? ir_tdo: 
          	 dr_tdo;
-end
-assign tdo_o = tdo_q;
+always @(negedge tck_i or posedge trst_i) 
+	if (trst_i) tdo_en_q <= 1'b0; 
+	else tdo_en_q <= (fsm_q == IR_SHIFT) | (fsm_q == DR_SHIFT); 
+
+assign tdo_o    = tdo_q;
+assign tdo_en_o = tdo_en_q; 
+
 endmodule

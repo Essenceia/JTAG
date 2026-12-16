@@ -102,20 +102,21 @@ async def read_dr(dut, drl, tdi_buffer=bytearray(0), bypass_read=False):
 	
 	# shift dr
 	for i in range(0, drl):
-		set_cmd(dut,tms=(i == drl-1), tdi=(tdi_buffer[i] == 1))
-		await ClockCycles(dut.tck, 1)
+		await cocotb.triggers.FallingEdge(dut.tck)
 		tdo = dut.tdo.value
 		if not(bypass_read):
-			cocotb.log.info(f"read ret {hex(ret)} val of tdo {tdo}")
+			cocotb.log.info(f"{i} read ret {hex(ret)} val of tdo {tdo}")
 			ret |= int(tdo) << i
+		set_cmd(dut,tms=(i == drl-1), tdi=(tdi_buffer[i] == 1))
+		await ClockCycles(dut.tck, 1)
 	
 	# exit 1r
 	set_cmd(dut,tms=True)
 	await ClockCycles(dut.tck, 1)
 	
 	tdo = dut.tdo.value
-	if not(bypass_read):
-		ret |= int(tdo) << drl-1
+#	if not(bypass_read):
+#		ret |= int(tdo) << drl-1
 	
 	# update dr
 	set_cmd(dut,tms=False)
