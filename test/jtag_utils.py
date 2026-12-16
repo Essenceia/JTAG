@@ -167,33 +167,37 @@ async def test_bypass(dut):
  
 	# capture dr
 	set_cmd(dut,tms=False)
+	cocotb.log.info("capture dr") 
 	await ClockCycles(dut.tck, 1)
    
 	# shift dr
 	x = random.randint(2, 50)
 	tdi_buffer = bytearray(0)
 	tdo_buffer = bytearray(0)
+	tdi_buffer.append(0) # 0 is addred during DR CAPTURE
 	# write tdi in and tdo
+	# data shifted in on the rising edge of tck is 
+	# shifted out on the falling edge of tck
 	for i in range(0, x):
 		tdi = random.randint(0,1)
+		set_cmd(dut,tms=(i == x-1), tdi=(tdi == 1))
 		if i != x-1:
 			tdi_buffer.append(tdi)
-		set_cmd(dut,tms=(i == x-1), tdi=(tdi == 1))
-		await ClockCycles(dut.tck, 1)
-		if ( i > 1 ) :
-			tdo = dut.tdo.value
-			tdo_buffer.append(tdo)
+		await cocotb.triggers.FallingEdge(dut.tck) 
+		
+		tdo = dut.tdo.value
+		tdo_buffer.append(tdo)
    
+		await ClockCycles(dut.tck, 1)
+
 	# exit 1r
 	set_cmd(dut,tms=True)
 	await ClockCycles(dut.tck, 1)
-	tdo = dut.tdo.value
-	tdo_buffer.append(tdo) 
 
 	# check bypass results, input should match output
 	cocotb.log.debug("tdi %s", tdi_buffer)
 	cocotb.log.debug("tdo %s", tdo_buffer)
-	assert(tdi_buffer == tdo_buffer) 
+	assert tdi_buffer == tdo_buffer, f"bypass missmatch\ntdi buffers {tdi_buffer}\ntdo buffers {tdo_buffer}"
 	 
 	# update dr
 	set_cmd(dut,tms=False)

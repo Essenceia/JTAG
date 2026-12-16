@@ -16,4 +16,7 @@ async def test_idcode(dut, exp_v: int = 3, exp_p : int = 0xbeef, exp_m: int = 0x
 	assert(p == exp_p) 
 	assert(m == exp_m)
 
+async def test_bypass(dut): 
+	await jtag_utils.rst_jtag_tap(dut)
+	await jtag_utils.test_bypass(dut)
 	

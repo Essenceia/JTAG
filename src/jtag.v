@@ -134,7 +134,7 @@ end
 reg bypass_q;
 always @(posedge tck_i) begin
 	if (fsm_q == DR_CAPTURE) bypass_q <= 1'b0; 
-	else if (fsm_q == DR_SHIFT) bypass_q <= tdi_i;	
+	else bypass_q <= tdi_i;	
 end
 
 /* USER REGISTER */
