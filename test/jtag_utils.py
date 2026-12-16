@@ -104,10 +104,10 @@ async def read_dr(dut, drl, tdi_buffer=bytearray(0), bypass_read=False):
 	for i in range(0, drl):
 		set_cmd(dut,tms=(i == drl-1), tdi=(tdi_buffer[i] == 1))
 		await ClockCycles(dut.tck, 1)
-		if i : 
-			tdo = dut.tdo.value
-			if not(bypass_read):
-				ret |= int(tdo) << i-1
+		tdo = dut.tdo.value
+		if not(bypass_read):
+			cocotb.log.info(f"read ret {hex(ret)} val of tdo {tdo}")
+			ret |= int(tdo) << i
 	
 	# exit 1r
 	set_cmd(dut,tms=True)
@@ -141,7 +141,7 @@ def decode_idcode(idcode):
 	return v, part, manif
 
 def pretty_print_idcode(v, part, manif):
-	cocotb.log.debug("idcode: { version %s, part num %s, manifacturer id %s}", hex(v), hex(part), hex(manif))
+	cocotb.log.info("idcode: { version %s, part num %s, manifacturer id %s}", hex(v), hex(part), hex(manif))
 
 async def get_idcode(dut):
 	await set_ir(dut, IDCODE, IR_L)
