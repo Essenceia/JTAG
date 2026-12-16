@@ -278,7 +278,7 @@ async def test_bsc(dut, bidir_w: int = BIDIR_W, phy_cnt: int = 5, extest=True):
 	for i in range(0, bsc_length):
 
 		set_cmd(dut,tms=(i == bsc_length-1), tdi=(tdi_buffer[i+1] == 1))
-		cocotb.log.info(f"{i} tdi {tdi_buffer[i+1]}")
+		cocotb.log.debug(f"{i} tdi {tdi_buffer[i+1]}")
 
 		await cocotb.triggers.FallingEdge(dut.tck) 
 		tdo = dut.tdo.value

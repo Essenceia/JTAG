@@ -23,4 +23,4 @@ async def test_bypass(dut):
 async def test_bsc(dut): 
 	await jtag_utils.rst_jtag_tap(dut)
 	await jtag_utils.test_bsc(dut)
-	
+	await jtag_utils.test_bsc(dut, extest = False)
