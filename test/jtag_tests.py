@@ -52,3 +52,20 @@ async def test_random(dut, exp_v: int = 3, exp_p : int = 0xbeef, exp_m: int = 0x
 				cocotb.log.info("test bypass sample") 
 				await test_bsc_sample(dut)
 
+# assume eth is dissabled
+async def test_metrics_simple(dut, eth_cnt: int = 5, eth_reg_cnt: int = 2): 
+	await jtag_utils.rst_jtag_tap(dut)
+	for addr in range(0, pow(2, eth_cnt)): 
+		unit_addr = int(addr / eth_reg_cnt)
+		reg_addr = addr % eth_reg_cnt
+		# addr here is actually the next read's address since we are pre-loading the 
+		# addr as we shift the tdi during shift dr read
+		if addr <= eth_reg_cnt*eth_cnt: 
+			exp_data = 0x0000
+		else: 
+			exp_data = 0xffff
+		read_reg = await jtag_utils.scan_user_reg(dut, unit_addr, reg_addr, eth_cnt, reg_cnt = 2, 
+			ureg_data_w = 16, validate_addr = False, first_user_reg_read = (addr == 0))
+		if (addr != 0):
+			assert read_reg == exp_data , f"Missmatch for addr {addr}:\ngot {read_reg}\nexp {exp_data}"
+			

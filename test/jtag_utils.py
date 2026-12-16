@@ -15,9 +15,6 @@ SCAN_CHAIN = 4
 BYPASS = 7
 IR_L = 3 
 
-# number of input and output pins
-# Boundary scan chain length 
-
 USER_REG_W = 8
 
 RMII_IN_W = 4
@@ -109,7 +106,7 @@ async def read_dr(dut, drl, tdi_buffer=bytearray(0), bypass_read=False):
 		await cocotb.triggers.FallingEdge(dut.tck)
 		tdo = dut.tdo.value
 		if not(bypass_read):
-			cocotb.log.info(f"{i} read ret {hex(ret)} val of tdo {tdo}")
+			cocotb.log.debug(f"{i} read ret {hex(ret)} val of tdo {tdo}")
 			ret |= int(tdo) << i
 		set_cmd(dut,tms=(i == drl-1), tdi=(tdi_buffer[i] == 1))
 		await ClockCycles(dut.tck, 1)
@@ -118,12 +115,13 @@ async def read_dr(dut, drl, tdi_buffer=bytearray(0), bypass_read=False):
 	set_cmd(dut,tms=True)
 	await ClockCycles(dut.tck, 1)
 	
-	tdo = dut.tdo.value
+#	tdo = dut.tdo.value
 #	if not(bypass_read):
 #		ret |= int(tdo) << drl-1
 	
 	# update dr
-	set_cmd(dut,tms=False)
+	cocotb.log.info("Expecting to at update DR") 
+	set_cmd(dut,tms=True)
 	await ClockCycles(dut.tck, 1)
 
 	# got back to idle
@@ -311,19 +309,24 @@ async def test_bsc(dut, bidir_w: int = BIDIR_W, phy_cnt: int = 5, extest=True):
 	set_cmd(dut,tms=False)
 	await ClockCycles(dut.tck, 1)
 	
-async def scan_user_reg(dut, unit_addr, reg_addr, first_user_reg_read=False):
+async def scan_user_reg(dut, unit_addr, reg_addr, eth_cnt: int = 5, reg_cnt: int = 2, ureg_data_w: int = USER_REG_W,  validate_addr: bool = True, first_user_reg_read=False):
 	if first_user_reg_read:
 	    await set_ir(dut, USER_REG)
-	
-	assert(unit_addr >= 0 and unit_addr <= 3)
-	assert(reg_addr >= 0 and reg_addr <= 3)
-	addr = unit_addr << 2 | reg_addr
-	tdi_buffer = bytearray(USER_REG_W)
-	for x in range(0, USER_REG_W):
+
+	if (validate_addr):	
+		assert(unit_addr >= 0 and unit_addr <= eth_cnt)
+		assert(reg_addr >= 0 and reg_addr <= reg_cnt)
+	assert reg_cnt == 2, "update shift in code amount bellow"
+
+	addr = unit_addr << 1 | reg_addr
+	tdi_buffer = bytearray(ureg_data_w)
+	for x in range(0, ureg_data_w):
 	    tdi_buffer[x] |= addr >> x & 0x1
-	assert(len(tdi_buffer) == USER_REG_W)
+	assert(len(tdi_buffer) == ureg_data_w)
+
+	cocotb.log.info(f"reading addr {addr} tdi {tdi_buffer}") 
 	
-	user_reg =  await read_dr(dut, USER_REG_W, tdi_buffer, first_user_reg_read)
+	user_reg =  await read_dr(dut, ureg_data_w, tdi_buffer, first_user_reg_read)
 	
 	return user_reg
 	
